@@ -20,13 +20,18 @@
 
 package org.jetbrains.plugins.spotbugs.gui.export;
 
+import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
 
 public class ExportBugCollectionDialogTest extends JavaCodeInsightFixtureTestCase {
 
     public void testExportBugCollectionDialog() {
         final ExportBugCollectionDialog dialog = new ExportBugCollectionDialog(getProject());
-        dialog.reset();
-        dialog.apply();
+        try {
+            dialog.reset();
+            dialog.apply();
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
     }
 }

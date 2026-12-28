@@ -72,6 +72,11 @@ public final class ToolWindowPanel extends JPanel implements AnalysisStateListen
 	private boolean _isPreviewLayoutEnabled;
 	private transient PreviewPanel _previewPanel;
 	private FindBugsResult result;
+	private boolean analysisFailed;
+
+	public boolean hasAnalysisFailed() {
+		return analysisFailed;
+	}
 
 	public ToolWindowPanel(@NotNull final Project project) {
 		_project = project;
@@ -240,6 +245,7 @@ public final class ToolWindowPanel extends JPanel implements AnalysisStateListen
 				.append(numAnalysedClasses > 1 ? " classes" : " class");
 
 		this.result = result;
+		analysisFailed = error != null;
 
 		final NotificationType notificationType;
 		if (numAnalysedClasses == 0) {
@@ -324,6 +330,7 @@ public final class ToolWindowPanel extends JPanel implements AnalysisStateListen
 
 	private void clear() {
 		result = null;
+		analysisFailed = false;
 		_bugTreePanel.clear();
 		_bugTreePanel.updateRootNode(null);
 	}

@@ -193,7 +193,7 @@ public abstract class FindBugsStarter implements AnalysisAbortingListener {
 		}
 	}
 
-	private void asyncStartImpl(@NotNull final ProgressIndicator indicator, final boolean justCompiled) {
+	final void asyncStartImpl(@NotNull final ProgressIndicator indicator, final boolean justCompiled) {
 
 		final FindBugsProjects projects = new FindBugsProjects(project);
 
@@ -220,6 +220,7 @@ public abstract class FindBugsStarter implements AnalysisAbortingListener {
 					}
 				}
 			} catch (final InterruptedException e) {
+				canceled = true;
 				Thread.currentThread().interrupt();
 			} catch (final ProcessCanceledException e) {
 				throw e;
@@ -238,7 +239,7 @@ public abstract class FindBugsStarter implements AnalysisAbortingListener {
 		}
 	}
 
-	private Pair<SortedBugCollection, Reporter> executeImpl(
+	Pair<SortedBugCollection, Reporter> executeImpl(
 			@NotNull final ProgressIndicator indicator,
 			@NotNull final Module module,
 			@NotNull final FindBugsProject findBugsProject,

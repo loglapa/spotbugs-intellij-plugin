@@ -24,7 +24,10 @@ import com.intellij.openapi.compiler.CompileScope;
 import com.intellij.openapi.compiler.CompilerManager;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.impl.DocumentImpl;
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.progress.EmptyProgressIndicator;
 import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.openapi.util.Pair;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -32,8 +35,10 @@ import com.intellij.testFramework.ExpectedHighlightingData;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.fixtures.JavaCodeInsightFixtureTestCase;
 import com.intellij.util.Consumer;
+import edu.umd.cs.findbugs.SortedBugCollection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.plugins.spotbugs.gui.toolwindow.view.ToolWindowPanel;
+import org.jetbrains.plugins.spotbugs.messages.MessageBusManager;
 import org.junit.Rule;
 import org.junit.rules.TemporaryFolder;
 
@@ -45,6 +50,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 public class FindBugsStarterTest extends JavaCodeInsightFixtureTestCase {
 
@@ -94,6 +102,48 @@ public class FindBugsStarterTest extends JavaCodeInsightFixtureTestCase {
 
         if (!task.call()) {
             fail(diagnostics.getDiagnostics().toString());
+        }
+    }
+
+    public void testInterruptionAfterEmptyModuleAbortsAnalysis() {
+        final FindBugsStarter starter = new FindBugsStarter(getProject(), getName()) {
+            private boolean completedFirstModule;
+
+            @Override
+            protected void createCompileScope(@NotNull CompilerManager manager, @NotNull Consumer<CompileScope> consumer) {
+                fail("Compilation was not requested");
+            }
+
+            @Override
+            protected boolean configure(@NotNull ProgressIndicator indicator, @NotNull FindBugsProjects projects, boolean justCompiled) {
+                projects.getProjects().put(getModule(), mock(FindBugsProject.class));
+                projects.getProjects().put(mock(Module.class), mock(FindBugsProject.class));
+                return true;
+            }
+
+            @Override
+            Pair<SortedBugCollection, Reporter> executeImpl(@NotNull ProgressIndicator indicator, @NotNull Module module,
+                                                           @NotNull FindBugsProject project, int offset) throws InterruptedException {
+                if (completedFirstModule) {
+                    throw new InterruptedException();
+                }
+                final SortedBugCollection collection = new SortedBugCollection();
+                final Reporter reporter = mock(Reporter.class);
+                when(reporter.getProjectStats()).thenReturn(collection.getProjectStats());
+                completedFirstModule = true;
+                return Pair.create(collection, reporter);
+            }
+        };
+
+        try (var messages = mockStatic(MessageBusManager.class)) {
+            try {
+                starter.asyncStartImpl(new EmptyProgressIndicator(), false);
+                assertTrue(Thread.currentThread().isInterrupted());
+            } finally {
+                Thread.interrupted();
+            }
+            messages.verify(() -> MessageBusManager.publishAnalysisAbortedToEDT(getProject()));
+            messages.verifyNoMoreInteractions();
         }
     }
 

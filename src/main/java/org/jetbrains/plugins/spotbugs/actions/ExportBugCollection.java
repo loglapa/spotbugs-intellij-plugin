@@ -29,6 +29,7 @@ import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.wm.ToolWindow;
 import edu.umd.cs.findbugs.SortedBugCollection;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.plugins.spotbugs.common.EventDispatchThreadHelper;
 import org.jetbrains.plugins.spotbugs.common.ExportErrorType;
 import org.jetbrains.plugins.spotbugs.common.util.ErrorUtil;
@@ -57,17 +58,24 @@ public final class ExportBugCollection extends AbstractAction {
 			@NotNull final FindBugsState state
 	) {
 
-		boolean enable = false;
-		if (state.isIdle()) {
-			final ToolWindowPanel panel = ToolWindowPanel.getInstance(toolWindow);
-			if (panel != null) {
-				final FindBugsResult result = panel.getResult();
-				enable = result != null && !result.isBugCollectionEmpty();
-			}
-		}
-
-		e.getPresentation().setEnabled(enable);
+		e.getPresentation().setEnabled(getExportResult(toolWindow, state) != null);
 		e.getPresentation().setVisible(true);
+	}
+
+	@Nullable
+	private static FindBugsResult getExportResult(@NotNull final ToolWindow toolWindow, @NotNull final FindBugsState state) {
+		if (!state.isFinished()) {
+			return null;
+		}
+		final ToolWindowPanel panel = ToolWindowPanel.getInstance(toolWindow);
+		if (panel == null) {
+			return null;
+		}
+		final FindBugsResult result = panel.getResult();
+		if (result == null || result.getResults().isEmpty() || result.getResults().containsValue(null)) {
+			return null;
+		}
+		return panel.hasAnalysisFailed() && result.isBugCollectionEmpty() ? null : result;
 	}
 
 	@Override
@@ -78,8 +86,8 @@ public final class ExportBugCollection extends AbstractAction {
 			@NotNull final FindBugsState state
 	) {
 
-		final ToolWindowPanel panel = ToolWindowPanel.getInstance(toolWindow);
-		if (panel == null) {
+		final FindBugsResult result = getExportResult(toolWindow, state);
+		if (result == null) {
 			return;
 		}
 
@@ -91,13 +99,7 @@ public final class ExportBugCollection extends AbstractAction {
 		dialog.apply();
 
 		final WorkspaceSettings workspaceSettings = WorkspaceSettings.getInstance(project);
-		final String exportDir = workspaceSettings.exportBugCollectionDirectory;
-		final boolean exportXml = workspaceSettings.exportBugCollectionAsXml;
-		final boolean exportHtml = workspaceSettings.exportBugCollectionAsHtml;
-		final boolean createSubDir = workspaceSettings.exportBugCollectionCreateSubDirectory;
-		final boolean openInBrowser = workspaceSettings.openExportedHtmlBugCollectionInBrowser;
-
-		final File exportDirPath = new File(exportDir);
+		final File exportDirPath = new File(workspaceSettings.exportBugCollectionDirectory);
 		ExportErrorType errorType = ExportErrorType.from(exportDirPath);
 		if (errorType != null) {
 			showError(errorType.getText(exportDirPath));
@@ -105,9 +107,21 @@ public final class ExportBugCollection extends AbstractAction {
 			return;
 		}
 
-		final FindBugsResult result = panel.getResult();
+		createExportTask(project, result, exportDirPath, workspaceSettings).queue();
+	}
 
-		new Task.Backgroundable(project, ResourcesLoader.getString("export.progress.title"), false) {
+	Task.Backgroundable createExportTask(
+			@NotNull final Project project,
+			@NotNull final FindBugsResult result,
+			@NotNull final File exportDirPath,
+			@NotNull final WorkspaceSettings settings
+	) {
+		final boolean exportXml = settings.exportBugCollectionAsXml;
+		final boolean exportHtml = settings.exportBugCollectionAsHtml;
+		final boolean createSubDir = settings.exportBugCollectionCreateSubDirectory;
+		final boolean openInBrowser = settings.openExportedHtmlBugCollectionInBrowser;
+
+		return new Task.Backgroundable(project, ResourcesLoader.getString("export.progress.title"), false) {
 			@Override
 			public void run(@NotNull final ProgressIndicator indicator) {
 				try {
@@ -145,7 +159,7 @@ public final class ExportBugCollection extends AbstractAction {
 					throw ErrorUtil.toUnchecked(e);
 				}
 			}
-		}.queue();
+		};
 	}
 
 	private void exportImpl(
