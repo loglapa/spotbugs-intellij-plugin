@@ -22,13 +22,23 @@ package org.jetbrains.plugins.spotbugs.actions;
 
 import edu.umd.cs.findbugs.BugCollection;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.plugins.spotbugs.core.AnalysisBugCollection;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 
 public class XmlBugCollectionExporter implements BugCollectionExporter {
 
     public void export(@NotNull final BugCollection bugCollection, @NotNull final File file) throws IOException {
+        if (bugCollection instanceof AnalysisBugCollection collection) {
+            try (OutputStream stream = Files.newOutputStream(file.toPath())) {
+                collection.writeReport(stream);
+            }
+            return;
+        }
+
         // Issue 77: workaround internal FindBugs NPE
         // As of my point of view, the NPE is a FindBugs bug
         bugCollection.writeXML(file.getPath());

@@ -297,7 +297,7 @@ public abstract class FindBugsStarter implements AnalysisAbortingListener {
 			}
 		}
 
-		final SortedBugCollection bugCollection = new SortedBugCollection(findBugsProject);
+		final AnalysisBugCollection bugCollection = new AnalysisBugCollection(findBugsProject);
 
 		final Reporter reporter = new Reporter(
 				project,
@@ -326,6 +326,11 @@ public abstract class FindBugsStarter implements AnalysisAbortingListener {
 
 		try {
 			engine.execute();
+			try {
+				bugCollection.captureAnalysisMetrics();
+			} catch (IOException e) {
+				LOGGER.warn("Could not capture SpotBugs analysis metrics", e);
+			}
 		} finally {
 			engine.dispose();
 		}

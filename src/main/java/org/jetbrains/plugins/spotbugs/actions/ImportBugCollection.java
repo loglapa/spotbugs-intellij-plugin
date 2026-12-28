@@ -123,17 +123,16 @@ public final class ImportBugCollection extends AbstractAction {
 				indicator.setFraction(0.0);
 				indicator.setIndeterminate(false);
 				indicator.setText(fileToImport);
-				SortedBugCollection importBugCollection = null;
+				AnalysisBugCollection importBugCollection = null;
 				edu.umd.cs.findbugs.Project importProject = null;
 				boolean success = false;
 				try {
-					final SortedBugCollection bugCollection = new SortedBugCollection();
-					importBugCollection = bugCollection.createEmptyCollectionWithMetadata();
-					importProject = importBugCollection.getProject();
+					importProject = new edu.umd.cs.findbugs.Project();
+					importBugCollection = new AnalysisBugCollection(importProject);
 					for (final Plugin plugin : Plugin.getAllPlugins()) {
 						importProject.setPluginStatusTrinary(plugin.getPluginId(), plugin.isCorePlugin() || enabledPluginIds.contains(plugin.getPluginId()));
 					}
-					importBugCollection.readXML(fileToImport);
+					importBugCollection.importReport(fileToImport);
 
 					final ProjectStats projectStats = importBugCollection.getProjectStats();
 					int bugCount = 0;
